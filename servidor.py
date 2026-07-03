@@ -1,4 +1,6 @@
 from flask import Flask, request, jsonify
+from functools import wraps
+
 
 app = Flask(__name__)
 
@@ -31,6 +33,39 @@ def soma_post():
     return jsonify({
         "resultado": a + b,
         "chamado_por": cliente
+    })
+
+# Em produção, isto viria de uma variável de ambiente, NUNCA no código!
+TOKEN_VALIDO = "segredo-da-turma-123"
+
+
+def requer_token(funcao):
+    @wraps(funcao)
+    def envoltorio(*args, **kwargs):
+        cabecalho = request.headers.get("Authorization", "")
+
+        # 1) Precisa começar com "Bearer "
+        if not cabecalho.startswith("Bearer "):
+            return jsonify({"erro": "token ausente"}), 401
+
+        # 2) Extrai o token depois da palavra "Bearer "
+        token = cabecalho.split(" ", 1)[1]
+
+        # 3) Confere se o token é válido
+        if token != TOKEN_VALIDO:
+            return jsonify({"erro": "token invalido"}), 401
+
+        return funcao(*args, **kwargs)
+
+    return envoltorio
+
+
+# Rota protegida: exige Authorization: Bearer <token>
+@app.route("/api/protegido", methods=["GET"])
+@requer_token
+def protegido():
+    return jsonify({
+        "mensagem": "Acesso autorizado! Dados secretos aqui."
     })
 
 if __name__ == "__main__":
